@@ -96,37 +96,47 @@ void readSensor() {
   data.gz = gzWhole / 131.0;
 }
 
+// returns true if the sensor works
+bool startSensor() {
+  Wire.begin(21, 22);
+  if (checkSensor()) {
+    wakeSensor();
+    return true;
+  }
+  return false;
+}
+
+sensorData getSensorData() {
+  readSensor();
+  return data;
+}
 
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  Wire.begin(21, 22);
   Serial.println("hello");
-
-  if (checkSensor()) {
-    wakeSensor();
-  }
+  startSensor();
 }
 
 void loop() {
-  readSensor();
+  sensorData d = getSensorData();
 
-  // accel in g
+  // accelleration
   Serial.print("accel: ");
-  Serial.print(data.ax);
+  Serial.print(d.ax);
   Serial.print(", ");
-  Serial.print(data.ay);
+  Serial.print(d.ay);
   Serial.print(", ");
-  Serial.print(data.az);
+  Serial.print(d.az);
 
-  // gyro in degrees per second
+  //degrees per second
   Serial.print("   gyro: ");
-  Serial.print(data.gx);
+  Serial.print(d.gx);
   Serial.print(", ");
-  Serial.print(data.gy);
+  Serial.print(d.gy);
   Serial.print(", ");
-  Serial.println(data.gz);
+  Serial.println(d.gz);
 
   delay(500);
 }
