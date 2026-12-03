@@ -4,16 +4,8 @@
 #include <Arduino.h>
 
 //measuered calibration of sensor
-//will take the calibration data over 10 samples 
-
-struct sensorData {
-  float cax;   
-  float cay;
-  float caz;
-  float cgx;   
-  float cgy;
-  float cgz;
-};
+//will take the calibration data over 10 samples
+static sensorData offsets = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
 // checks the sensor is there, returns true if found
 bool checkSensor() {
@@ -38,14 +30,17 @@ bool checkSensor() {
   }
 }
 
-void readSensor() {
+// returns false if the sensor didnt send all 14 bytes
+bool readSensor() {
   // read 14 bytes starting at 0x3B: accel (6), temp (2), gyro (6)
   Wire.beginTransmission(0x68);
   Wire.write(0x3B);
   Wire.endTransmission(false);
-  Wire.requestFrom(0x68, 14);
+  if (Wire.requestFrom(0x68, 14) != 14) {
+    return false;
+  }
 
-  // accel 
+  // accel
   uint8_t xFirst  = Wire.read();
   uint8_t xSecond = Wire.read();
   int16_t xWhole  = (xFirst << 8) | xSecond;
@@ -58,11 +53,11 @@ void readSensor() {
   uint8_t zSecond = Wire.read();
   int16_t zWhole  = (zFirst << 8) | zSecond;
 
-  // temperature, skip it 
+  // temperature, skip it
   Wire.read();
   Wire.read();
 
-  //  gyro 
+  //  gyro
   uint8_t gxFirst  = Wire.read();
   uint8_t gxSecond = Wire.read();
   int16_t gxWhole  = (gxFirst << 8) | gxSecond;
@@ -75,15 +70,15 @@ void readSensor() {
   uint8_t gzSecond = Wire.read();
   int16_t gzWhole  = (gzFirst << 8) | gzSecond;
 
-  //convert 
-  // todo: add the calibration to this section 
-  data.ax = xWhole / 16384.0;   // 16384 counts per g at +/-2g
-  data.ay = yWhole / 16384.0;
-  data.az = zWhole / 16384.0;
+  //convert, then subtract the calibration
+  data.ax = xWhole / 16384.0 - offsets.ax;   // 16384 counts per g at +/-2g
+  data.ay = yWhole / 16384.0 - offsets.ay;
+  data.az = zWhole / 16384.0 - offsets.az;
 
-  data.gx = gxWhole / 131.0;    // 131 counts per deg/s at +/-250 deg/s
-  data.gy = gyWhole / 131.0;
-  data.gz = gzWhole / 131.0;
+  data.gx = gxWhole / 131.0 - offsets.gx;    // 131 counts per deg/s at +/-250 deg/s
+  data.gy = gyWhole / 131.0 - offsets.gy;
+  data.gz = gzWhole / 131.0 - offsets.gz;
+  return true;
 }
 
 
@@ -104,16 +99,42 @@ void wakeSensor() {
   Wire.write(0x6B);
   Wire.write(0x00);
   Wire.endTransmission();
+  delay(100); // give it time to settle before reading
 }
 
-void takeAverage(){ 
-    // take average over ten sample periods thats it
+// average over a number of samples, board has to be still
+sensorData takeAverage(int samples) {
+  sensorData sum = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  int good = 0;
+
+  for (int i = 0; i < samples; i++) {
+    if (readSensor()) {
+      sum.ax += data.ax;
+      sum.ay += data.ay;
+      sum.az += data.az;
+      sum.gx += data.gx;
+      sum.gy += data.gy;
+      sum.gz += data.gz;
+      good++;
+    }
+    delay(10);
+  }
+
+  if (good > 0) {
+    sum.ax /= good;
+    sum.ay /= good;
+    sum.az /= good;
+    sum.gx /= good;
+    sum.gy /= good;
+    sum.gz /= good;
+  }
+  return sum;
 }
 
-void calibrateSensor() { 
-    //start sensor 
-    //get data 
-    //calibrate
-    //constatly subtract the calibration from the curretn data to give the true value 
-struct sensorData calibrateBuffer[10];
+// zeros every axis at the current position
+void calibrateSensor() {
+  // clear old offsets so the average is raw data
+  offsets = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  offsets = takeAverage(10);
+  Serial.println("calibrated");
 }

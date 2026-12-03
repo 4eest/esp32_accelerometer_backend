@@ -1,9 +1,11 @@
 
 #pragma once
 
+#include "data.h"
+
 bool checkSensor();
-void readSensor();
+bool readSensor();
 bool startSensor();
 void wakeSensor();
 void calibrateSensor();
-void takeAverage(); 
+sensorData takeAverage(int samples);
